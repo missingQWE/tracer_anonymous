@@ -1,0 +1,11 @@
+torch>=1.13
+numpy>=1.22
+scipy>=1.8
+scikit-learn>=1.1
+matplotlib>=3.5
+pandas>=1.4
+sympy>=1.11
+PyYAML>=6
+tqdm>=4.64
+loguru>=0.6
+filelock>=3.8

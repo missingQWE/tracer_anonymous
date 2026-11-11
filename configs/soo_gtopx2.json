@@ -1,0 +1,4 @@
+{
+  "data": {"kind": "soo", "benchmark": 2, "objective": "minimize", "low_percentile": 25, "high_percentile": 75},
+  "evaluation": {"mode": "trajectory"}
+}

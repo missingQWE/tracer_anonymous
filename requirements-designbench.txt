@@ -1,0 +1,2 @@
+# Optional legacy benchmark environment; see README.md.
+design-bench==2.0.12

@@ -1,0 +1,4 @@
+{
+  "data": {"kind": "designbench", "task": "TFBind10-Exact-v0", "space": "discrete"},
+  "search": {"stage1_steps": 100, "stage2_steps": 100, "stage1_lr": 0.1, "stage2_lr": 0.1}
+}

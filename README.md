@@ -82,9 +82,11 @@ search phases. The final pool concatenates 128+8 records without deduplication;
 StageI and Full each deliver 128 records.
 
 Full combines pool-relative quality, support and stability with fixed fuzzy
-rules, hard-pass thresholds and a 35% support pullback. Diagnostic and pullback
-reference subsets are sampled independently when the dataset exceeds 4,096
-rows; contraction to the diagnostic subset is therefore not guaranteed.
+rules, hard-pass thresholds and a 35% support pullback. The supplied
+configurations explicitly set `decision.pullback` to `true`.
+Diagnostic and pullback reference subsets are sampled independently when the
+dataset exceeds 4,096 rows; contraction to the diagnostic subset is therefore
+not guaranteed.
 Candidate oracle evaluation starts after recommendations are frozen.
 
 ## Outputs

@@ -1,3 +1,4 @@
 {
-  "data": {"kind": "designbench", "task": "AntMorphology-Exact-v0"}
+  "data": {"kind": "designbench", "task": "AntMorphology-Exact-v0"},
+  "decision": {"pullback": true}
 }

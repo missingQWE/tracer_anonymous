@@ -1,4 +1,5 @@
 {
   "data": {"kind": "npz", "path": "data/offline.npz", "space": "continuous", "objective": "maximize", "oracle": null},
+  "decision": {"pullback": true},
   "evaluation": {"mode": "final"}
 }

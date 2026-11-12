@@ -12,12 +12,13 @@ dynamic = ["dependencies"]
 
 [project.scripts]
 tracer = "tracer.__main__:main"
+tracer-experiments = "experiments.__main__:main"
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
 
 [tool.setuptools.packages.find]
-include = ["tracer*", "kan*", "losses*"]
+include = ["tracer*", "kan*", "losses*", "experiments*"]
 
 [tool.setuptools.package-data]
 tracer = ["*.json"]

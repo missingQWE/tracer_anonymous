@@ -38,51 +38,51 @@ _TKWARGS = {
 }
 # def supcon_from_lists(z1, z2, y_list, top_frac: float, temperature: float):
 #     """
-#     z1, z2: [B*m, D] 两个视图的归一化嵌入
-#     y_list: [B, m]    每个 list 的目标值
-#     返回:   标量 supcon loss
+#     z1, z2: [B*m, D] normalized embeddings for the two views
+#     y_list: [B, m]    target values for each list
+#     Returns: scalar SupCon loss
 #     """
 #     B, m = y_list.shape
 #     N = B * m
 #
-#     # 每个 list 内取 top-k 为“好样本”
+#     # Mark the top-k candidates in each list as positive samples.
 #     k = max(1, int(round(m * top_frac)))
 #     topk_idx = torch.topk(y_list, k=k, dim=1).indices  # [B, k]
 #     good_mask = torch.zeros((B, m), dtype=torch.bool, device=y_list.device)
 #     good_mask.scatter_(1, topk_idx, True)              # [B, m]
 #     good_flat = good_mask.reshape(-1)                  # [B*m]
 #
-#     # 组合两视图：2N x D
+#     # Combine the two views: 2N x D.
 #     z = torch.cat([z1, z2], dim=0)                    # [2N, D]
 #     z = torch.nn.functional.normalize(z, dim=1)
 #     lbl = torch.cat([good_flat, good_flat], dim=0)    # [2N]
-#     # 每个样本的 list 编号，保证只在同 list 内做对比
+#     # Assign list IDs so comparisons stay within the same list.
 #     gid = torch.arange(B, device=z.device).repeat_interleave(m)
 #     gid = torch.cat([gid, gid], dim=0)                # [2N]
 #
-#     # 余弦相似 / 温度
+#     # Cosine similarity divided by temperature.
 #     sim = (z @ z.t()) / max(1e-6, temperature)        # [2N, 2N]
-#     # 去掉自身参与
+#     # Exclude self-comparisons.
 #     mask_self = torch.eye(sim.size(0), device=sim.device, dtype=torch.bool)
 #     sim = sim.masked_fill(mask_self, float('-inf'))
 #
-#     # 同 list 掩码
+#     # Mask pairs from the same list.
 #     same_group = gid[:, None] == gid[None, :]         # [2N, 2N]
-#     # 正样本：同 list 且 both good
+#     # Positive pairs: both samples are positive and belong to the same list.
 #     pos_mask = same_group & lbl[:, None] & lbl[None, :] & (~mask_self)
-#     # 分母：同 list 且非自身
+#     # Denominator: all other samples in the same list.
 #     den_mask = same_group & (~mask_self)
 #
-#     # 对每个锚 i，仅在 i 是 good 的情况下计算
+#     # Compute the loss only for positive anchors.
 #     anchor_mask = lbl                                  # [2N]
 #     if anchor_mask.sum() == 0:
 #         return sim.new_tensor(0.0)
 #
-#     # 归一化分母
+#     # Compute the log-normalization denominator.
 #     log_denom = torch.logsumexp(sim.masked_fill(~den_mask, float('-inf')), dim=1)  # [2N]
 #
-#     # 取出 (i,j) 属于正样本的条目，做 -log prob
-#     # 对每个 i，平均它的所有正样本
+#     # Compute negative log-probabilities for positive pairs.
+#     # Average over all positives for each anchor.
 #     loss_terms = []
 #     for i in torch.nonzero(anchor_mask, as_tuple=True)[0]:
 #         pos_i = pos_mask[i]  # [2N]
@@ -96,18 +96,18 @@ _TKWARGS = {
 
 def supcon_from_lists(z1, z2, y_list, top_frac: float, temperature: float):
     """
-    内存友好版：按 list 逐组计算 SupCon（不再构造全局 [2Bm, 2Bm] 矩阵）
-    z1, z2: [B*m, D] 两个视图的嵌入（无需事先归一化）
-    y_list: [B, m]   每个 list 的目标（越大越好）
-    返回：标量 supcon loss
+    Memory-efficient SupCon computed per list, without a global [2Bm, 2Bm] matrix.
+    z1, z2: [B*m, D] embeddings for two views; no prior normalization is required.
+    y_list: [B, m] target values for each list; higher values are better.
+    Returns: scalar SupCon loss.
     """
     B, m = y_list.shape
 
-    # 先统一做一次归一化，避免组内重复
+    # Normalize once before processing the individual lists.
     z1 = F.normalize(z1, dim=1)
     z2 = F.normalize(z2, dim=1)
 
-    # 预计算各组 top-k 索引
+    # Precompute the top-k indices for each list.
     k = max(1, int(round(m * top_frac)))
     topk_idx_all = torch.topk(y_list, k=k, dim=1).indices  # [B, k]
 
@@ -115,34 +115,34 @@ def supcon_from_lists(z1, z2, y_list, top_frac: float, temperature: float):
     valid_groups = 0
 
     for b in range(B):
-        # —— 取第 b 组 —— #
+        # Extract list b.
         s, e = b * m, (b + 1) * m
         zb = torch.cat([z1[s:e], z2[s:e]], dim=0)  # [2m, D]
         yb = y_list[b]                              # [m]
 
-        # 该组的“好样本”布尔标签
+        # Boolean labels for positive samples in this list.
         good_mask = torch.zeros(m, dtype=torch.bool, device=yb.device)
         good_mask.scatter_(0, topk_idx_all[b], True)                # [m]
         lbl = torch.cat([good_mask, good_mask], dim=0)              # [2m]
 
-        anchors = torch.nonzero(lbl, as_tuple=True)[0]              # 只对好样本当锚点
+        anchors = torch.nonzero(lbl, as_tuple=True)[0]              # Use only positive samples as anchors.
         if anchors.numel() == 0:
             continue
 
-        # 组内相似度与掩码（只在本组里对比）
+        # Compute similarities and masks within this list only.
         sim = (zb @ zb.t()) / max(1e-6, temperature)                # [2m, 2m]
         eye = torch.eye(2 * m, device=sim.device, dtype=torch.bool)
         sim = sim.masked_fill(eye, float("-inf"))
 
-        # 正样本：同组且双方都是好样本，且去自对角
+        # Positive pairs: both samples are positive; exclude the diagonal.
         pos_mask = (lbl[:, None] & lbl[None, :] & (~eye))           # [2m, 2m]
-        # 分母：同组且非自身
+        # Denominator: all other samples in the same list.
         den_mask = ~eye
 
-        # log 分母
+        # Compute the log-denominator.
         log_denom = torch.logsumexp(sim.masked_fill(~den_mask, float("-inf")), dim=1)  # [2m]
 
-        # 对每个锚 i，平均其所有正样本的 -log prob
+        # Average negative log-probabilities over the positives of each anchor.
         group_terms = []
         for i in anchors:
             pos_i = pos_mask[i]
@@ -154,7 +154,7 @@ def supcon_from_lists(z1, z2, y_list, top_frac: float, temperature: float):
             total_loss += torch.stack(group_terms).mean()
             valid_groups += 1
 
-        # 显存友好：循环结束后局部变量会被释放
+        # Group-local temporary variables can be released after each iteration.
 
     if valid_groups == 0:
         return z1.new_tensor(0.0)
@@ -1856,11 +1856,11 @@ class MultKAN(nn.Module):
                 else:
                     x_flat = x_batch  # -> [B, F]
 
-                # ---- 处理 y ----
-                if y_batch.dim() > 2:  # e.g. [B, 1000, 1] 或 [B, 1000, K]
+                # ---- Prepare y ----
+                if y_batch.dim() > 2:  # e.g. [B, 1000, 1] or [B, 1000, K]
                     By, Ny, *rest = y_batch.shape
                     y_flat = y_batch.view(By * Ny, -1)  # -> [B*N, out_dim]
-                elif y_batch.dim() == 2:  # e.g. [B, 1] 或 [B, K]
+                elif y_batch.dim() == 2:  # e.g. [B, 1] or [B, K]
                     y_flat = y_batch
                 else:  # [B]
                     y_flat = y_batch.view(-1, 1)
@@ -1880,18 +1880,18 @@ class MultKAN(nn.Module):
                                         y_th=y_th)
                     #train_loss = loss_fn(pred, dataset['train_label'][train_id])
                     y_pred = y_pred.view(By, Ny)
-                    y_flat = y_flat.view(By, Ny) #用于非mse
+                    y_flat = y_flat.view(By, Ny) # For non-MSE losses.
                     rank_loss = loss_fn2(y_pred, y_flat)
                     calibration_loss = F_cal.smooth_l1_loss(y_pred, y_flat)
 
-                    # 提取数据特征
+                    # Extract the feature representations.
                     feats_view1 = self.acts[-2]  # [B*m, D]
                     noise = 0.01 * torch.randn_like(x_flat)
                     x_flat_noisy = x_flat + noise
                     temp = self.forward(x_flat_noisy, singularity_avoiding=singularity_avoiding, y_th=y_th)
                     feats_view2 = self.acts[-2]  # [B*m, D]
 
-                    # SupCon：同一 list 内的 top-q 作为“好样本”，两视图联合
+                    # SupCon: use top-q candidates within each list as positives across both views.
                     top_frac = getattr(args, "contrastive_top_frac", 0.2)
                     loss_ctr = supcon_from_lists_fast(
                         torch.nn.functional.normalize(feats_view1, dim=1),
@@ -1958,37 +1958,37 @@ class MultKAN(nn.Module):
                     x_batch = x_batch.to(**_TKWARGS)
                     y_batch = y_batch.to(**_TKWARGS)
 
-                    # ---- 处理 x ----
+                    # ---- Prepare x ----
                     if x_batch.dim() > 2:  # e.g. [B, 1000, 60]
                         B, N, F = x_batch.shape
                         x_flat = x_batch.view(B * N, F)  # -> [B*N, F]
                     else:
                         x_flat = x_batch  # -> [B, F]
 
-                    # ---- 处理 y ----
-                    if y_batch.dim() > 2:  # e.g. [B, 1000, 1] 或 [B, 1000, K]
+                    # ---- Prepare y ----
+                    if y_batch.dim() > 2:  # e.g. [B, 1000, 1] or [B, 1000, K]
                         By, Ny, *rest = y_batch.shape
                         y_flat = y_batch.view(By * Ny, -1)  # -> [B*N, out_dim]
-                    elif y_batch.dim() == 2:  # e.g. [B, 1] 或 [B, K]
+                    elif y_batch.dim() == 2:  # e.g. [B, 1] or [B, K]
                         y_flat = y_batch
                     else:  # [B]
                         y_flat = y_batch.view(-1, 1)
 
-                    # ---- 前向 ----
+                    # ---- Forward pass ----
                     y_pred = self.forward(x_flat)
 
-                    # 保证两边都是 [?, 1]
+                    # Reshape both tensors to [?, 1].
                     y_pred = y_pred.view(y_pred.size(0), -1)
                     y_flat = y_flat.view(y_flat.size(0), -1)
-                    y_pred = y_pred.view(By, Ny)  # 还原成 (B, m)
-                    y_flat = y_flat.view(By, Ny)  #用于非mse
+                    y_pred = y_pred.view(By, Ny)  # Restore the (B, m) shape.
+                    y_flat = y_flat.view(By, Ny)  # For non-MSE losses.
                     loss = loss_fn2(y_pred, y_flat)
                     total_loss += loss.item()
 
 
                 validate_loss = total_loss / len(validate_loader)
                 statistics["validate_loss"] = validate_loss
-                logger.info(f"\n验证损失是{validate_loss}")
+                logger.info(f"\nValidation loss: {validate_loss}")
 
                 if validate_loss < min_loss:
                     # print("🌸 New best epoch! 🌸")
@@ -2009,25 +2009,25 @@ class MultKAN(nn.Module):
                     x_batch = x_batch.to(**_TKWARGS)
                     y_batch = y_batch.to(**_TKWARGS)
 
-                    # ---- x 展平 ----
+                    # ---- Flatten x ----
                     if x_batch.dim() > 2:  # [B, N, F]
                         B, N, F = x_batch.shape
                         x_flat = x_batch.view(B * N, F)  # [B*N, F]
                     else:
                         x_flat = x_batch  # [B, F]
 
-                    # ---- y 展平 ----
+                    # ---- Flatten y ----
                     if y_batch.dim() > 2:  # [B, N, 1] / [B, N, K]
                         By, Ny, *_ = y_batch.shape
                         y_flat = y_batch.view(By * Ny, -1)  # [B*N, 1]
                     else:
                         y_flat = y_batch.view(y_batch.size(0), -1)  # [B, 1]
 
-                    # ---- 前向 ----
+                    # ---- Forward pass ----
                     y_pred = self.forward(x_flat)
                     y_pred = y_pred.view(y_pred.size(0), -1)  # [B*N, 1]
 
-                    # ---- 直接算 MSE（展平形状一致了）----
+                    # ---- Compute MSE directly using the matching flattened shapes. ----
                     total_mse += F_cal.mse_loss(
                         input=y_pred, target=y_flat, reduction="mean"
                     ).item()

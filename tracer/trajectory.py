@@ -20,7 +20,8 @@ def _radius_clip(x, initial, radius, low, high):
 
 
 def search(model, initial, reference, score_fn, steps=None, context_steps=80,
-           lr=.001, contexts=5, context_size=12, radius=.5, refine=8, refine_lr=None):
+           lr=.001, contexts=5, context_size=12, radius=.5, refine=8, refine_lr=None,
+           unconstrained_refinement=False):
     if steps is None:
         steps = 160
     frames, phases = [], []
@@ -57,7 +58,8 @@ def search(model, initial, reference, score_fn, steps=None, context_steps=80,
         optimizer.zero_grad(set_to_none=True)
         second.grad, = torch.autograd.grad(-score_fn(model(second)).reshape(-1).sum(), second)
         optimizer.step()
-        _radius_clip(second, start, radius, low, high)
+        if not unconstrained_refinement:
+            _radius_clip(second, start, radius, low, high)
         frames.append(torch.cat([first, second.detach()]).cpu().clone())
         phases.append("tracer_refinement")
     return frames, phases

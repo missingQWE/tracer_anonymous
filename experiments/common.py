@@ -15,7 +15,6 @@ from tracer.pipeline import device_for, prepare
 from tracer.rules import rerank
 from tracer.storage import (array_hash, atomic_json, atomic_torch, digest,
                             file_hash, load_torch, public_config, source_hashes)
-from .protocol import TF8
 from .search import adam_search, context_guided_search
 
 
@@ -106,10 +105,7 @@ def score_function(model, reference):
     model.eval().requires_grad_(False)
     if hasattr(model, "disable_symbolic_in_fit"):
         model.disable_symbolic_in_fit(0.)
-    with torch.no_grad():
-        values = torch.cat([model(part).reshape(-1) for part in reference.split(4096)])
-    mean, std = float(values.mean()), max(float(values.std()), 1e-8)
-    return lambda value: (value - mean) / std
+    return lambda value: value
 
 
 def search_pool(task, model, model_directory, sources):
@@ -118,7 +114,7 @@ def search_pool(task, model, model_directory, sources):
     specification = dict(checkpoint=file_hash(model_directory / "model.pt"),
                          dataset=task.dataset_hash, seed=task.config["seed"],
                          search=settings, decision=task.config["decision"],
-                         unconstrained_refinement=task.key == TF8, sources=sources)
+                         sources=sources)
     identity = digest(specification)
     path = model_directory / ("pool_" + identity + ".pt")
     with FileLock(str(path) + ".lock"):
@@ -137,7 +133,7 @@ def search_pool(task, model, model_directory, sources):
                     max_radius=settings["radius"])
         with torch.no_grad():
             selected = torch.topk(score(model(first)).reshape(-1), 8).indices
-        constraints = {} if task.key == TF8 else dict(lower_bound=reference.min(0).values,
+        constraints = {} if settings["unconstrained_refinement"] else dict(lower_bound=reference.min(0).values,
                     upper_bound=reference.max(0).values, max_radius=settings["radius"])
         second = adam_search(first[selected].clone(), model, score,
                              settings["stage2_lr"], settings["stage2_steps"], **constraints)
@@ -183,13 +179,16 @@ def delivery_metrics(task, designs, destination):
     response["oracle_raw"][bad] = np.nan
     np.savez(destination.with_suffix(".oracle.npz"), decoded=decoded, **response)
     best = float(response["optimization_score"].max())
+    median = float(np.median(response["optimization_score"]))
     result = dict(status="EVALUATED", output_count=len(decoded), best_oracle=best,
-                  invalid_count=int(response["invalid"].sum()),
+                  median_oracle=median, invalid_count=int(response["invalid"].sum()),
                   duplicate_count=len(decoded)-len(np.unique(decoded, axis=0)))
     if task.benchmark.bounds is not None:
         low, high = task.benchmark.bounds
         oriented_low, oriented_high = (low, high) if task.benchmark.objective == "maximize" else (-high, -low)
         result.update(metric_name="nScore100", metric_value=(best-oriented_low)/(oriented_high-oriented_low))
+        result.update(nScore100=result["metric_value"],
+                      nScore50=(median-oriented_low)/(oriented_high-oriented_low))
     else:
         result.update(metric_name="FS@delivery", metric_value=best)
     return result

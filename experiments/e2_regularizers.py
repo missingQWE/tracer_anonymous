@@ -3,7 +3,7 @@
 import numpy as np
 import torch
 
-from .metrics import lpra_from_neighbors
+from .metrics import gradient_stability, lpra_from_neighbors, spearman_from_neighbors
 
 
 def diagnose(task, model, directory, anchor_count=256, neighbors=16):
@@ -29,9 +29,27 @@ def diagnose(task, model, directory, anchor_count=256, neighbors=16):
     prediction = prediction.cpu().numpy().reshape(len(anchors), neighbors)
     truth = labels[selected]
     result = lpra_from_neighbors(truth, prediction)
+    spearman = spearman_from_neighbors(truth, prediction)
     np.savez(directory / "lpra_pairs.npz", anchors=anchors, neighbors=selected, truth=truth,
              prediction=prediction, valid=result["valid"], correct=result["correct"],
-             per_anchor=result["per_anchor"])
+             per_anchor=result["per_anchor"], spearman_per_anchor=spearman["per_anchor"])
+    stability, arrays = {}, {}
+    samples = max(2, task.config["decision"]["stability_samples"])
+    noise = np.random.RandomState(task.config["seed"] + 3001).standard_normal(
+        (len(anchors), samples, data.x.shape[1])).astype(np.float32)
+    for scale in (.01, .03, .05):
+        perturbed = data.x[anchors, None, :] + scale * noise
+        with torch.enable_grad():
+            inputs = torch.as_tensor(perturbed, device=task.device).requires_grad_()
+            outputs = model(inputs.reshape(-1, data.x.shape[1]))
+            gradients, = torch.autograd.grad(outputs.sum(), inputs)
+        measured = gradient_stability(gradients.detach())
+        name = '%g' % scale
+        stability[name] = {key: measured[key] for key in ("Sdir", "Smag")}
+        arrays['directional_' + name] = measured["directional"].cpu().numpy()
+        arrays['magnitude_' + name] = measured["magnitude"].cpu().numpy()
+    np.savez(directory / "gradient_stability.npz", anchors=anchors, **arrays)
     return dict(lpra=result["value"], lpra_correct=int(result["correct"].sum()),
                 lpra_denominator=int(result["valid"].sum()), lpra_anchors=len(anchors), lpra_k=neighbors,
-                truth_ties="excluded", prediction_ties="incorrect")
+                spearman=spearman["value"], gradient_stability=stability,
+                truth_ties="not_reversals", prediction_ties="not_reversals")

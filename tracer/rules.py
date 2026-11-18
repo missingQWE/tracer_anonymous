@@ -25,7 +25,7 @@ def projected_trust(evidence, dims):
         denominator += activation
     q = memberships['q']
     fallback = 0.15 * q['low'] + 0.5 * q['mid'] + 0.85 * q['high']
-    return torch.where(denominator > 1e-08, numerator / denominator.clamp_min(1e-08), fallback).clamp(0, 1)
+    return torch.where(denominator > 0, numerator / (denominator + 1e-08), fallback).clamp(0, 1)
 
 @torch.no_grad()
 def rerank(evidence, dims, keep=128):

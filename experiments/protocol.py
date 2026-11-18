@@ -49,8 +49,6 @@ def jobs(experiments, tasks=None, seeds=None, methods=None, noises=None, benchma
             selected_tasks = tuple(task_name(t) for t in tasks) if tasks else DEFAULT_TASKS[experiment]
         for task in selected_tasks:
             default_seeds = range(8) if experiment == "E5" else range(1, 9)
-            if experiment in ("E2", "E3") and task != TF8:
-                default_seeds = (1, 2, 3)
             for seed in seeds if seeds is not None else default_seeds:
                 for method in selected_methods:
                     scales = (noises if noises is not None else NOISES) if experiment == "E1" else (.01,)
@@ -81,9 +79,8 @@ def configuration(job, base=None):
         values["data"].update(benchmark=job["benchmark"], objective="minimize", space="continuous",
                               low_percentile=25, high_percentile=75)
     values.setdefault("training", {})["view_noise"] = job["noise"]
-    if job["experiment"] != "E5" and job["task"] in (TF8, TF10):
-        defaults = dict(stage1_steps=100, stage2_steps=100, stage1_lr=.1, stage2_lr=.1,
-                        radius=3. if job["task"] == TF8 else .5)
+    if job["task"] == TF8 and job["experiment"] in ("E1", "E2", "E3"):
+        defaults = dict(radius=3., unconstrained_refinement=True)
         defaults.update(values.get("search", {}))
         values["search"] = defaults
     if job["experiment"] == "E5":

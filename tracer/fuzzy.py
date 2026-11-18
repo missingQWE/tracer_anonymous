@@ -21,14 +21,12 @@ class FuzzyRerankDiagnostics:
     fallback_count: int
 
 
-def _safe_minmax_scale(values: torch.Tensor) -> torch.Tensor:
+def _safe_minmax_scale(values: torch.Tensor, epsilon: float = 1e-8) -> torch.Tensor:
     values = values.float()
     min_value = values.min()
     max_value = values.max()
     span = max_value - min_value
-    if span.abs() < 1e-8:
-        return torch.full_like(values, 0.5)
-    return (values - min_value) / span
+    return (values - min_value) / (span + epsilon)
 
 
 def _trimf(values: torch.Tensor, a: float, b: float, c: float) -> torch.Tensor:
@@ -148,7 +146,7 @@ def fuzzy_trust_score(
         denominator = denominator + activation
 
     fallback = 0.15 * q_low + 0.50 * q_mid + 0.85 * q_high
-    return torch.where(denominator > 1e-8, numerator / denominator, fallback).clamp(
+    return torch.where(denominator > 0, numerator / (denominator + 1e-8), fallback).clamp(
         0.0, 1.0
     )
 

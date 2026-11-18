@@ -24,7 +24,8 @@ DEFAULTS = {
     "search": {"stage1_steps": 80, "stage2_steps": 80,
                "stage1_lr": 0.001, "stage2_lr": 0.001,
                "contexts": 5, "context_size": 12, "radius": 0.5,
-               "initial_count": 128, "refine_count": 8},
+               "initial_count": 128, "refine_count": 8,
+               "unconstrained_refinement": False},
     "decision": {"dimensions": "qfs", "pullback": True,
                  "pullback_fraction": 0.35, "reference_size": 4096,
                  "stability_noise": 0.03, "stability_samples": 8,
@@ -48,6 +49,11 @@ def merge_config(values):
             result[key].update(value)
         else:
             result[key] = value
+    if result["data"]["space"] == "discrete":
+        for key, value in {"stage1_steps": 100, "stage2_steps": 100,
+                           "stage1_lr": .1, "stage2_lr": .1}.items():
+            if key not in values.get("search", {}):
+                result["search"][key] = value
     return validate(result)
 
 
@@ -75,6 +81,8 @@ def validate(config):
         raise ValueError("The release fixes 128 initial designs, 8 refinements and 128 deliveries")
     if s["context_size"] < 2 or s["radius"] < 0 or min(s["stage1_lr"], s["stage2_lr"]) <= 0:
         raise ValueError("Invalid search settings")
+    if not isinstance(s["unconstrained_refinement"], bool):
+        raise ValueError("search.unconstrained_refinement must be a boolean")
     if d["dimensions"] not in {"q", "qf", "qs", "qfs"}:
         raise ValueError("decision.dimensions must be q, qf, qs or qfs")
     if not 0 <= d["pullback_fraction"] <= 1 or d["reference_size"] < 1:

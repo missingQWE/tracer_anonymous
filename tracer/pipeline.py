@@ -102,10 +102,7 @@ def recommendations(config, data, model, device, output):
     if hasattr(model, "disable_symbolic_in_fit"):
         model.disable_symbolic_in_fit(0.)
     reference = torch.as_tensor(data.x, device=device)
-    with torch.no_grad():
-        values = torch.cat([model(batch).reshape(-1) for batch in reference.split(4096)])
-    mean, std = float(values.mean()), max(float(values.std()), 1e-8)
-    score_fn = lambda values: (values - mean) / std
+    score_fn = lambda values: values
     s = config["search"]
     initial_rows = np.argsort(data.y.reshape(-1))[-128:]
     seed_all(config["seed"] + 1000)
@@ -114,7 +111,8 @@ def recommendations(config, data, model, device, output):
         model, reference[initial_rows].clone(), reference, score_fn,
         steps=updates, context_steps=s["stage1_steps"],
         lr=s["stage1_lr"], contexts=s["contexts"], context_size=s["context_size"],
-        radius=s["radius"], refine=s["refine_count"], refine_lr=s["stage2_lr"])
+        radius=s["radius"], refine=s["refine_count"], refine_lr=s["stage2_lr"],
+        unconstrained_refinement=s["unconstrained_refinement"])
     labels = ["TRACER_StageI", "TRACER_Full"]
     collected = {label: [] for label in labels}
     selected = {label: [] for label in labels}
@@ -178,11 +176,13 @@ def evaluate(config, benchmark, data, trace, output):
                       metric_direction="maximize", evaluated_updates=len(chosen))
         if benchmark.bounds is not None:
             low, high = benchmark.bounds
-            good = ~invalid[-1]
-            normalized = (native[-1][good] - low) / (high - low)
-            if benchmark.objective == "minimize":
-                normalized = 1 - normalized
-            result["normalized_best_delivery"] = float(normalized.max()) if good.any() else None
+            oriented_low, oriented_high = ((low, high) if benchmark.objective == "maximize"
+                                           else (-high, -low))
+            normalized = (oriented[-1] - oriented_low) / (oriented_high - oriented_low)
+            result["normalized_best_delivery"] = float(normalized.max())
+            result["normalized_median_delivery"] = float(np.median(normalized))
+            result["nScore100"] = result["normalized_best_delivery"]
+            result["nScore50"] = result["normalized_median_delivery"]
             result["normalization_bounds"] = benchmark.bounds
         checkpoints = [t for t in config["evaluation"]["checkpoints"] if 2 <= t <= len(oriented)]
         if mode == "trajectory" and len(oriented) >= 50 and checkpoints:

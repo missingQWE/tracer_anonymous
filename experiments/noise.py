@@ -11,7 +11,7 @@ def select_anchors(reference_rows, scores, seed, count=128, rho=0.2):
         raise ValueError('All reference designs need finite scores from the same oracle')
     if len(np.unique(rows)) != len(rows):
         raise ValueError('Reference designs must have unique row indices')
-    size = max(1, int(len(rows) * rho))
+    size = max(1, int(round(len(rows) * rho)))
     if size < count:
         raise ValueError('Not enough top-rho reference designs')
     top = np.lexsort((rows, scores))[-size:]
@@ -25,14 +25,32 @@ def perturb(raw_x, normalized, mean, scale, metadata, anchors, noise, seed):
     unit = np.random.RandomState(seed + 2001).standard_normal(normalized[anchors].shape).astype(np.float32)
     delta = np.float32(noise) * unit
     if metadata['space'] == 'continuous':
-        flat = np.asarray(raw_x).reshape(len(raw_x), -1)
         changed = original.reshape(len(anchors), -1).astype(np.float64) + delta * scale
-        changed = np.clip(changed, flat.min(0), flat.max(0))
         return changed.reshape(original.shape).astype(original.dtype)
-    changed = np.clip(normalized[anchors] + delta, normalized.min(0), normalized.max(0))
+    changed = normalized[anchors] + delta
     logits = (changed * scale + mean).reshape((len(anchors),) + tuple(metadata['encoded_shape']))
     decoded = np.pad(logits, ((0, 0), (0, 0), (1, 0))).argmax(-1)
     return decoded.astype(original.dtype)
+
+def cross_group_preservation(original, perturbed, rho=.2):
+    original, perturbed = np.asarray(original).reshape(-1), np.asarray(perturbed).reshape(-1)
+    if original.shape != perturbed.shape or not np.isfinite(original).all():
+        raise ValueError('Expected matching original and perturbed oracle scores')
+    top_count = max(1, int(round(len(original) * rho)))
+    if top_count >= len(original):
+        raise ValueError('Cross-group comparisons require a nonempty remaining group')
+    order = np.lexsort((np.arange(len(original)), original))
+    high, low = order[-top_count:], order[:-top_count]
+    positives = np.concatenate([original[high], perturbed[high]])
+    negatives = np.concatenate([original[low], perturbed[low]])
+    valid = np.isfinite(positives[:, None]) & np.isfinite(negatives[None, :])
+    preserved = valid & (positives[:, None] >= negatives[None, :])
+    count, total = int(preserved.sum()), preserved.size
+    return dict(cross_group_order_preservation=count / total,
+                cross_group_order_preservation_percent=100. * count / total,
+                cross_group_preserved_count=count, cross_group_pair_count=total,
+                cross_group_invalid_pairs=int((~valid).sum()))
+
 
 def retention(scores, threshold, expected=128):
     values = np.asarray(scores).reshape(-1)

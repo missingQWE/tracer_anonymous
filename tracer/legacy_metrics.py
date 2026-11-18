@@ -1,5 +1,6 @@
 import numpy as np
 import torch
+from scipy.stats import rankdata
 
 _TKWARGS = {
     "device": torch.device("cuda" if torch.cuda.is_available() else "cpu"),
@@ -18,8 +19,8 @@ def spearman_corr(y1: torch.Tensor, y2: torch.Tensor) -> torch.Tensor:
     )
     assert len(y1) == len(y2)
 
-    y1_rank = y1.argsort().argsort()
-    y2_rank = y2.argsort().argsort()
+    y1_rank = torch.as_tensor(rankdata(y1.cpu().numpy()), device=y1.device)
+    y2_rank = torch.as_tensor(rankdata(y2.cpu().numpy()), device=y2.device)
 
     mean_y1_rank = torch.mean(y1_rank.float())
     mean_y2_rank = torch.mean(y2_rank.float())

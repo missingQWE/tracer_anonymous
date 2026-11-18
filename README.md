@@ -126,26 +126,5 @@ final designs in `designs.npz`, and evaluation summaries in `results.json`.
 Existing outputs are reused only when their configuration, source and data
 identities match.
 
-## Code
 
-```text
-run.py                 command-line entry point
-tracer/                data, training, search, selection and evaluation
-kan/                   KAN backbone and contrastive objective
-losses/                RankCosine ranking objective
-configs/               benchmark and custom-data configurations
-```
 
-## Third-party attribution
-
-`kan/` derives from [pykan](https://github.com/KindXiaoming/pykan), with local
-training and differentiable-feature changes. Its MIT copyright and license
-text are retained in [LICENSES/pykan-MIT.txt](LICENSES/pykan-MIT.txt).
-
-Ranking-loss code inherits from [allRank](https://github.com/allegro/allRank),
-adapted through [Offline-RaM](https://github.com/lamda-bbo/Offline-RaM), which
-also informed preprocessing and search. The Apache 2.0 license is retained in
-[LICENSES/allRank-Apache-2.0.txt](LICENSES/allRank-Apache-2.0.txt).
-
-External benchmark resources remain subject to their upstream terms.
-No new project-wide license grant is assigned to original contributions.

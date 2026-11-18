@@ -1,4 +1,5 @@
 {
+  "seed": 0,
   "data": {"kind": "soo", "benchmark": 2, "objective": "minimize", "low_percentile": 25, "high_percentile": 75},
   "decision": {"pullback": true},
   "evaluation": {"mode": "trajectory"}

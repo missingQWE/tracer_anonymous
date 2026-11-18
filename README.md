@@ -20,36 +20,64 @@ Optional package installation exposes the `tracer` command:
 python -m pip install -e . --no-deps
 ```
 
+## Run
+
+SOO-Bench GTOPX2 is the default dataset. Obtain a full
+[SOO-Bench checkout](https://github.com/zhuyiyi-123/SOO-Bench) with its native
+`gtopx.so` or `gtopx.dll`, and set `SOO_BENCH_ROOT` to that checkout.
+
+On Linux/macOS:
+
+```bash
+export SOO_BENCH_ROOT=/path/to/SOO-Bench
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:SOO_BENCH_ROOT = "C:\path\to\SOO-Bench"
+```
+
+Run with the default configuration:
+
+```bash
+python run.py
+```
+
+This loads `configs/soo_gtopx2.json`: GTOPX2, seed 0, continuous inputs,
+native minimization, the 25th–75th percentile offline-data range and trajectory
+evaluation. The device is selected automatically and outputs are saved to
+`outputs/run`. Search uses 80 context updates followed by 80 refinement updates.
+
+Select another supported GTOPX benchmark or inspect the effective settings:
+
+```bash
+python run.py --benchmark 3 --out outputs/gtopx3_s0
+python run.py --benchmark 4 --out outputs/gtopx4_s0
+python run.py --benchmark 6 --out outputs/gtopx6_s0
+python run.py --print-config
+```
+
+Use `--seed`, `--device` and `--out` to override the defaults. Use a separate
+output directory for each configuration and seed. Datasets and native benchmark
+libraries are not bundled.
+
+## Design-Bench tasks
+
 Design-Bench tasks require their datasets, oracle resources and compatible
 TensorFlow/MuJoCo environment in addition to the core dependencies:
 
 ```bash
 python -m pip install -r requirements-designbench.txt
-```
-
-See the [Design-Bench setup](https://github.com/brandontrabucco/design-bench).
-Legacy benchmark resources may require a separate Python 3.8 environment.
-Datasets, pretrained oracle weights and native benchmark libraries are not bundled.
-
-## Run
-
-```bash
 python run.py --config configs/designbench_ant.json --seed 1 --device cuda:0 --out outputs/ant_s1
 python run.py --config configs/designbench_tfbind8.json --seed 1 --device cuda:0 --out outputs/tf8_s1
 ```
 
 Configurations are provided for Ant Morphology, D'Kitty Morphology,
 Superconductor, TF-Bind-8 and TF-Bind-10. Use `--device cpu` when appropriate.
-Add `--print-config` to inspect the effective settings without starting a run.
-Use a separate output directory for each configuration and seed.
-
-For GTOPX2/3/4/6, obtain a full
-[SOO-Bench checkout](https://github.com/zhuyiyi-123/SOO-Bench) with its native
-`gtopx.so` or `gtopx.dll`, and set `SOO_BENCH_ROOT` to that checkout:
-
-```bash
-python run.py --config configs/soo_gtopx2.json --benchmark 2 --seed 0 --out outputs/gtopx2_s0
-```
+See the [Design-Bench setup](https://github.com/brandontrabucco/design-bench).
+Legacy benchmark resources may require a separate Python 3.8 environment.
+Pretrained oracle weights are not bundled.
 
 ## Custom offline data
 

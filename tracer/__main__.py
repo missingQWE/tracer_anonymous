@@ -9,7 +9,9 @@ from .config import load_config, validate
 
 def main():
     parser = argparse.ArgumentParser(description="TRACER: offline ranking, search, evidence selection and repair")
-    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--config", type=Path,
+                        default=Path(__file__).resolve().parents[1] / "configs" / "soo_gtopx2.json",
+                        help="JSON configuration (default: configs/soo_gtopx2.json)")
     parser.add_argument("--out", type=Path, default=Path("outputs/run"))
     parser.add_argument("--seed", type=int)
     parser.add_argument("--device", help="auto, cpu, cuda:0, ...")

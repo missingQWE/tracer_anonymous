@@ -163,11 +163,13 @@ SOO-Bench result:
 If you find this work useful, please cite our paper:
 
 ```bibtex
-@inproceedings{bu2027tracer,
-    title = "When High Surrogate Scores Mislead: Pairwise Ranking Reliability for Offline Model-Based Optimization",
-    author = "Bu, Chenyang and Zhang, Jie and Ling, Chenyi and Hong, Yunpeng and Wu, Xijin and He, Yi and Wu, Xindong",
-    booktitle = "International Conference on Learning Representations (ICLR)",
-    year = "2027",
-    url = "https://github.com/missingQWE/tracer_anonymous"
+@inproceedings{
+anonymous2026when,
+title={When High Surrogate Scores Mislead: Pairwise Ranking Reliability for Offline Model-Based Optimization},
+author={Anonymous},
+booktitle={Submitted to The Fifteenth International Conference on Learning Representations},
+year={2026},
+url={https://openreview.net/forum?id=NwKHjDCNbV},
+note={under review}
 }
 ```

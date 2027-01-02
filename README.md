@@ -142,29 +142,6 @@ python run.py --config configs/designbench_tfbind8.json --seed 1 --device cuda:0
 
 Use `--device cpu` when running without a GPU. Datasets, native benchmark libraries, and pretrained oracle weights are not bundled in this repository.
 
-### 3. Custom Offline Data
-
-Provide an `.npz` file containing numeric `x` with shape `[N, d]` and `y` with shape `[N]` or `[N, 1]` (at least 128 rows and at least `training.list_length` rows). Specify `data.space` (`continuous` or `discrete`) and `data.objective` (`maximize` or `minimize`) in the config:
-
-```bash
-python run.py --config configs/custom_npz.json --data data/offline.npz --out outputs/custom
-```
-
-For post-search evaluation, set `data.oracle` to an importable callable such as `"my_oracle:evaluate"`. Without an oracle, final designs are exported with evaluation status `NOT_EVALUATED`.
-
-### 4. Diagnostic and Ablation Experiments (E1–E5)
-
-Inspect or run the E1–E5 experiment suites via the `experiments` module:
-
-```bash
-python -m experiments --experiment E1 --dry-run
-python -m experiments --experiment E1 --out outputs/e1
-```
-
-### Outputs
-
-Each run saves its effective configuration and source/data hashes in `manifest.json`, training history in `training.csv`, the selected model in `model.pt`, search pools and recommendations in `recommendations.pt`, decoded final designs in `designs.npz`, and evaluation summaries in `results.json`. Both a score-only Stage I control and the complete TRACER method are exported.
-
 ## Our Results
 
 Design-Bench result:
